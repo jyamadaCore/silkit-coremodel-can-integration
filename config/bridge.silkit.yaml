@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# bridge.silkit.yaml
+#
+# Optional Vector SIL Kit participant configuration for the CAN bridge.
+# Pass this file with --config flag or load it programmatically.
+#
+# Most settings here can also be overridden at runtime through the bridge's
+# BridgeConfig struct; this file is provided for convenience when you want
+# to change logging behaviour or rename the participant without recompiling.
+# ─────────────────────────────────────────────────────────────────────────────
+SchemaVersion: 1
+Description: "SIL Kit ↔ CoreModel CAN Bridge"
+
+ParticipantName: CoreModelBridge
+
+Logging:
+  FlushLevel: Info
+  Sinks:
+    - Type: Stdout
+      Level: Info
+    - Type: File
+      Level: Debug
+      LogName: silkit_coremodel_bridge
+
+# CAN controller configuration.
+# The network name here must match the --network argument (or the default "CAN").
+CanControllers:
+  - Name: CAN1
+    Network: CAN
+    UseTraceSinks: []
+    Replay:
+      Direction: Undefined
+      MdfChannel:
+        ChannelName: ""
+        ChannelPath: ""
+        ChannelSource: ""
+        GroupName: ""
+        GroupPath: ""
+        GroupSource: ""
+      UseTraceSource: ""
