@@ -1,8 +1,14 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // =============================================================================
 // CanBridge.hpp
 //
 // Thread-safe bridge between Vector SIL Kit CAN and Corellium CoreModel CAN.
+//
+// Original work, MIT licensed (see LICENSE). Uses, but does not contain:
+//   - Vector SIL Kit  (c) Vector Informatik GmbH, MIT
+//   - Corellium CoreModel (c) Corellium Inc., Apache-2.0
+// See THIRD_PARTY_NOTICES.md.
 // =============================================================================
 
 #include <atomic>

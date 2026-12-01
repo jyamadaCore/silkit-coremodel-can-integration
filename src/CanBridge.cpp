@@ -1,5 +1,10 @@
+// SPDX-License-Identifier: MIT
 // =============================================================================
 // CanBridge.cpp
+//
+// Original work, MIT licensed (see LICENSE). Calls the Vector SIL Kit API
+// (c) Vector Informatik GmbH, MIT, and the Corellium CoreModel API
+// (c) Corellium Inc., Apache-2.0. See THIRD_PARTY_NOTICES.md.
 // =============================================================================
 
 #include "CanBridge.hpp"
@@ -53,6 +58,9 @@ volatile int g_wakeFd = -1;
 // It is NOT a raw byte count.
 // =============================================================================
 
+// Mirrors coremodel_can_datalen[] in Corellium's coremodel.c (Apache-2.0) so
+// that lengths are encoded exactly as CoreModel decodes them. The values are
+// the standard CAN FD DLC table.
 constexpr uint8_t kDlcToLen[16] = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64
 };
@@ -90,6 +98,9 @@ bool hasFlag(CanFrameFlagMask flags, CanFrameFlag f)
 
 // =============================================================================
 // Frame conversion: SIL Kit CanFrame  ↔  CoreModel ctrl words
+//
+// The control-word layout below is defined by Corellium's coremodel.h
+// (CAN_CTRL_* / CAN_CTRL1_*, Apache-2.0); this code only uses those macros.
 //
 //  ctrl[0]:  bit 49 XLF | bit 48 FDF | 46:36 ID | 35 RTR | 34 IDE |
 //            33:16 EID | 14 EDL | 12 BRS | 11 ESI | 10:0 DLC

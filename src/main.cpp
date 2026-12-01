@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: MIT
 // =============================================================================
 // silkit_coremodel_can_bridge – main.cpp
+//
+// Original work, MIT licensed (see LICENSE). Third-party notices:
+// THIRD_PARTY_NOTICES.md.
 //
 // Bidirectional CAN bridge between:
 //   • Vector SIL Kit (simulation bus participant)

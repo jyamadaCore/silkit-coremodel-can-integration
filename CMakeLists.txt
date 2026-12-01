@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+# Original work, see LICENSE. Builds against Vector SIL Kit (MIT) and compiles
+# Corellium CoreModel (Apache-2.0) from COREMODEL_DIR; neither is part of this
+# repository. See THIRD_PARTY_NOTICES.md.
 cmake_minimum_required(VERSION 3.16)
 project(silkit-coremodel-can-bridge VERSION 1.0.0 LANGUAGES C CXX)
 
@@ -73,3 +77,8 @@ target_link_libraries(can_sender PRIVATE SilKit::SilKit Threads::Threads)
 install(TARGETS silkit-coremodel-can-bridge can_sender RUNTIME DESTINATION bin)
 install(FILES config/bridge.silkit.yaml
         DESTINATION etc/silkit-coremodel-can-bridge)
+# Licenses must accompany installed binaries (see THIRD_PARTY_NOTICES.md).
+install(FILES LICENSE THIRD_PARTY_NOTICES.md
+        DESTINATION share/doc/silkit-coremodel-can-bridge)
+install(DIRECTORY licenses/
+        DESTINATION share/doc/silkit-coremodel-can-bridge/licenses)

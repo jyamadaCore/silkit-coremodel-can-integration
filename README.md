@@ -3,6 +3,9 @@
 Bidirectional CAN bridge between **Vector SIL Kit** (automotive simulation bus)
 and **Corellium CoreModel** (remote virtual-machine peripheral attachment).
 
+> This is an independent integration. It is not affiliated with or endorsed by
+> Vector Informatik GmbH or Corellium Inc. See [Attribution](#attribution-and-license).
+
 ```
 ┌──────────────────────┐         ┌────────────────────────────┐         ┌────────────────────┐
 │   SIL Kit Participant│         │     CAN Bridge Process     │         │  Corellium VM      │
@@ -253,6 +256,21 @@ header definitions but has not been tested against a VM.
 
 ---
 
-## License
+## Attribution and License
 
-MIT — see LICENSE file.
+**This project** (the bridge in `src/`, the test sender, the build files and
+this documentation) is original work released under the **MIT License**. See
+[`LICENSE`](LICENSE).
+
+**It builds on two upstream projects, which are not included in this repository:**
+
+| Project | Owner | License | Role |
+|---------|-------|---------|------|
+| [Vector SIL Kit](https://github.com/vectorgrp/sil-kit) | Vector Informatik GmbH | MIT | Simulation bus, CAN controller API, registry. Linked as a shared library. |
+| [CoreModel](https://github.com/corellium/coremodel) | Corellium Inc. | Apache-2.0 | Peripheral attachment to Corellium VMs. `coremodel.c` is compiled into the bridge. |
+
+The CAN control-word layout and DLC table come from CoreModel; the CAN
+controller, lifecycle and frame types come from SIL Kit. Details, the
+distribution obligations for binaries, and the trademark notice are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Full upstream license
+texts are in [`licenses/`](licenses/).

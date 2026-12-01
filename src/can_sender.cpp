@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: MIT
 // =============================================================================
 // can_sender.cpp  –  Minimal SIL Kit CAN sender
+//
+// Original work, MIT licensed (see LICENSE). Uses the public Vector SIL Kit
+// API (c) Vector Informatik GmbH, MIT. See THIRD_PARTY_NOTICES.md.
 //
 // Sends a configurable number of CAN frames on a SIL Kit CAN network so you
 // can verify the bridge delivers them to the Corellium VM.
