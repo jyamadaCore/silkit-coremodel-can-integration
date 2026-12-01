@@ -9,8 +9,8 @@ and **Corellium CoreModel** (remote virtual-machine peripheral attachment).
 ```
 ┌──────────────────────┐         ┌────────────────────────────┐         ┌────────────────────┐
 │   SIL Kit Participant│         │     CAN Bridge Process     │         │  Corellium VM      │
-│   (CANoe, vECU, …)  │─── CAN ─▶  CanBridge / SilKit side  │─ TCP ──▶│  CAN peripheral    │
-│                      │◀─── CAN ─│   CanBridge / CoreModel   │◀── TCP ─│  (via CoreModel)   │
+│   (CANoe, vECU, …)   │─── CAN ─▶  CanBridge / SilKit side   │─ TCP ─▶│  CAN peripheral    │
+│                      │◀─ CAN ─│   CanBridge / CoreModel     │◀─ TCP ─│  (via CoreModel)   │
 └──────────────────────┘         └────────────────────────────┘         └────────────────────┘
                         SIL Kit bus                              IP:1900
 ```
@@ -34,15 +34,24 @@ and **Corellium CoreModel** (remote virtual-machine peripheral attachment).
 ### Hardware / Accounts
 * A **Corellium** account with a running VM that supports CoreModel CAN
   (I.MX93, I.MX8, or S32K3 machine type)
-* The VM's **services IP** and port **1900** must be reachable from your machine
+* The VM's **services IP** (shown in the VM's Connect tab; on Corellium cloud
+  usually `10.11.1.x`) and port **1900** must be reachable from your machine,
+  e.g. over the Corellium VPN
+* **CAN must be enabled inside the guest OS** — until it is, the VM NAKs every
+  frame the bridge sends and nothing arrives. See
+  [Step 0](#step-0--enable-can-inside-the-vm)
 
 ### Software
 | Dependency | Where to get it |
 |------------|-----------------|
+| **Linux, macOS or WSL2** | The bridge and `coremodel.c` use POSIX APIs (`pipe`, `select`, pthreads) and the CAN macros assume a 64-bit `unsigned long`, so native Windows builds (MSVC/MinGW) do not work — on Windows use [WSL2](#windows-build-and-run-inside-wsl2) |
 | **CMake ≥ 3.16** | https://cmake.org |
-| **C++17 compiler** | GCC 9+, Clang 10+, or MSVC 2019+ |
+| **C++17 compiler** | GCC 9+ or Clang 10+ |
 | **Vector SIL Kit ≥ 4.0** | https://github.com/vectorgrp/sil-kit/releases |
 | **Corellium CoreModel** | `git clone https://github.com/corellium/coremodel` |
+
+Tested with: Ubuntu 26.04 on WSL2, GCC 15.2, CMake 3.31.12, SIL Kit v5.0.8
+(built from source), CoreModel `34f25b1`, Corellium i.MX93 VM.
 
 ---
 
@@ -76,24 +85,71 @@ cmake --build . --parallel
 
 The binaries are placed at `build/silkit-coremodel-can-bridge` and `build/can_sender`.
 
-**macOS:** SIL Kit publishes no macOS release package, so build it from source:
+**macOS, or a Linux with no matching release package** (e.g. a recent Ubuntu):
+SIL Kit publishes no macOS release package, so build it from source:
 
 ```bash
 git clone --depth 1 --branch v5.0.8 --recurse-submodules --shallow-submodules \
     https://github.com/vectorgrp/sil-kit.git ~/silkit-src
 cmake -S ~/silkit-src -B ~/silkit-src/build -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=$HOME/SilKit -DSILKIT_BUILD_TESTS=OFF \
-    -DSILKIT_BUILD_DEMOS=OFF -DSILKIT_BUILD_DASHBOARD=OFF -DSILKIT_BUILD_DOCS=OFF
+    -DSILKIT_BUILD_DEMOS=OFF -DSILKIT_BUILD_DASHBOARD=OFF -DSILKIT_BUILD_DOCS=OFF \
+    -DSILKIT_BUILD_UTILITIES=ON
 cmake --build ~/silkit-src/build --target install --parallel
 ```
 
-Then pass `-DSILKIT_DIR=$HOME/SilKit`. `COREMODEL_DIR` must contain `coremodel.c`.
+`SILKIT_BUILD_UTILITIES` is what installs `bin/sil-kit-registry`, which you need
+for [Running](#running). Then pass `-DSILKIT_DIR=$HOME/SilKit`. `COREMODEL_DIR`
+must contain `coremodel.c`.
+
+### Windows: build and run inside WSL2
+
+Everything above and below runs unchanged inside WSL2 (tested: Ubuntu 26.04).
+Three Windows-specific points:
+
+* **Toolchain:** `sudo apt install build-essential cmake git`. Without root, use
+  the Kitware binary tarball from https://cmake.org and put its `bin/` on `PATH`.
+* **The VM must be reachable from inside WSL**, not just from Windows. Check with
+  `timeout 3 bash -c 'exec 3<>/dev/tcp/<vm-services-ip>/1900' && echo reachable`.
+  This was tested with the Corellium VPN running on the Windows host and WSL2 in
+  *mirrored* networking mode (`networkingMode=mirrored` under `[wsl2]` in
+  `%UserProfile%\.wslconfig`); the default NAT mode was not tested.
+* **Line endings:** a Windows checkout with `core.autocrlf=true` gives the shell
+  script CRLF endings, and `scripts/start_registry.sh` then fails with
+  `set: pipefail: invalid option name`. Fix it once with
+  `sed -i 's/\r$//' scripts/start_registry.sh`, or clone the repo inside WSL.
 
 ---
 
 ## Running
 
-You need **three** terminals.
+You need **three** terminals on your machine, plus a console on the VM.
+Order: Step 0 → Terminal 1 → Terminal 2 → Terminal 3.
+
+### Step 0 — Enable CAN inside the VM
+
+The bridge injects frames into the VM through CoreModel, but the VM's CAN
+controller only accepts them once the **guest OS has brought its CAN interface
+up**. Until then every frame is NAK'd (the bridge logs
+`[CoreModel] Previous RX was NAK'd by the VM.`) and nothing reaches the guest.
+In the VM's console or SSH session, as root (Linux guest such as the default
+i.MX93 image):
+
+```bash
+ip link set can0 up type can bitrate 500000   # same as BridgeConfig::baudRate
+candump can0                                  # leave running: shows what the bridge delivers
+```
+
+For CAN FD also pass `dbitrate 2000000 fd on` (FD has not been tested against a VM).
+
+**CoreModel bus names are not Linux interface names.** On the default i.MX93
+image, Linux `can0` is reached through the CoreModel bus **`can1`**. Corellium's
+`examples/can-cr3020-rtc/README.md` in the CoreModel repository notes that "CAN
+bus names do not line up", and this bridge showed the same: with Linux `can0` up,
+CoreModel `can1` accepted frames and CoreModel `can0` NAK'd them. Always pass the
+**CoreModel** name to the bridge — `can1` to reach Linux `can0`. If every frame
+is NAK'd, the interface is still down or you are on the other bus (which
+presumably maps to Linux `can1`).
 
 ### Terminal 1 — SIL Kit Registry
 
@@ -111,31 +167,42 @@ SILKIT_DIR=~/SilKit ./scripts/start_registry.sh
 ### Terminal 2 — Bridge
 
 ```bash
-./build/silkit-coremodel-can-bridge \
-    <vm-services-ip>:1900 \   # Corellium VM services IP + port
-    can0                   \  # CAN device name shown in CoreModel device list
-    silkit://localhost:8500 \ # SIL Kit registry URI
-    CAN                       # SIL Kit CAN network name
+./build/silkit-coremodel-can-bridge <vm-services-ip>:1900 <coremodel-can-bus> [silkit-uri] [network]
 ```
 
-**Example with a real VM at 10.10.0.3:**
+| Argument | Meaning |
+|----------|---------|
+| `<vm-services-ip>:1900` | Corellium VM services IP + CoreModel port |
+| `<coremodel-can-bus>` | CAN bus name from the CoreModel device list — **not** the Linux interface name: `can1` reaches Linux `can0` on the default i.MX93 image (see Step 0) |
+| `[silkit-uri]` | SIL Kit registry URI, default `silkit://localhost:8500` |
+| `[network]` | SIL Kit CAN network name, default `CAN` |
+
+**Example with a real VM at 10.11.1.3 (Linux `can0` ↔ CoreModel `can1`):**
 
 ```bash
-./build/silkit-coremodel-can-bridge 10.10.0.3:1900 can0
+./build/silkit-coremodel-can-bridge 10.11.1.3:1900 can1
 ```
 
-On start-up the bridge will print all bus devices available on the VM:
+On start-up the bridge lists the devices available on the VM (shortened here;
+an i.MX93 also lists its UARTs, SPI and I2C buses):
 
 ```
-[CoreModel] Connected.
-[CoreModel] Available devices:
-  [UART] uart0
-  [GPIO] gpio0
-  [CAN]  can0  ← CAN bus
-[CoreModel] Attached to CAN 'can0'.
+[SilKit] Participant and CAN controller created.
 [SilKit] Communication ready — configuring CAN controller.
 [SilKit] CAN controller started on network 'CAN'.
+[CoreModel] Connecting to 10.11.1.3:1900 ...
 [Bridge] Running — press Ctrl-C to stop.
+[CoreModel] Connected.
+[CoreModel] Available devices:
+  [EVENT] event
+  [GPIO] iomuxc
+  [UART] lpuart1
+  ...
+  [ETH] enet-avb
+  [CAN] can0  ← CAN bus
+  [CAN] can1  ← CAN bus
+  [GPIO] pcal6524
+[CoreModel] Attached to CAN 'can1'.
 ```
 
 ### Terminal 3 — Send a test CAN frame
@@ -147,16 +214,26 @@ On start-up the bridge will print all bus devices available on the VM:
 ./build/can_sender silkit://localhost:8500 CAN 0x42 5
 ```
 
-Expected bridge output for each frame:
+**SIL Kit → VM.** What you should see for each frame:
 
-```
-[SilKit→VM] CAN ID=0x42 DLC=8 bytes=8
-```
+* `can_sender`: `[Sender] TX ack: status=1`
+* the bridge: `[SilKit→VM] CAN ID=0x42 DLC=8 bytes=8` — and **no**
+  `Previous RX was NAK'd by the VM.` lines
+* the VM console running `candump can0` (Step 0):
 
-And in reverse — any frame the VM transmits on its CAN bus will appear as:
+  ```
+  can0  042   [8]  00 DE AD BE EF 00 00 00
+  can0  042   [8]  01 DE AD BE EF 00 00 00
+  ...
+  ```
 
-```
-[VM→SilKit] CAN ID=0x... DLC=... bytes=...
+**VM → SIL Kit.** Any frame the VM transmits on its CAN bus appears at the bridge
+as `[VM→SilKit] CAN ID=0x... DLC=... bytes=...` and is forwarded to the other
+participants on the SIL Kit network. To try it, send one from the VM console:
+
+```bash
+cansend can0 123#DEADBEEF      # bridge: [VM→SilKit] CAN ID=0x123 DLC=4 bytes=4
+cansend can0 18DAF110#AABBCC   # 29-bit ID; bridge: [VM→SilKit] CAN ID=0x18daf110 DLC=3 bytes=3
 ```
 
 ---
@@ -202,7 +279,7 @@ All cross-thread communication uses mutex-protected `std::queue` + `std::conditi
 | CLI Argument | Default | Description |
 |-------------|---------|-------------|
 | `<vm-ip:port>` | — | Corellium VM services IP and port (required) |
-| `<can-device-name>` | — | CAN bus name on the VM (required) |
+| `<can-device-name>` | — | CoreModel CAN bus name from the device list (required) — not the Linux interface name; `can1` reaches Linux `can0` on the default i.MX93 image |
 | `[silkit-uri]` | `silkit://localhost:8500` | SIL Kit registry URI |
 | `[network]` | `CAN` | SIL Kit CAN network name |
 
@@ -242,17 +319,38 @@ valid length.
 CAN XL mapping (`ctrl[1]`: SEC/SDT/VCID/priority/AF) is implemented from the
 header definitions but has not been tested against a VM.
 
+### CoreModel ctrl word → SIL Kit (frames the VM transmits)
+
+This is the inverse of the table above, with one trap: the VM encodes the
+remote-request flag differently for 11-bit and 29-bit frames. These are real
+`ctrl[0]` words captured from an i.MX93 VM (from
+`examples/can-cr3020-rtc/README.md` in the CoreModel repository):
+
+| Frame | `ctrl[0]` | RTR is bit |
+|-------|-----------|------------|
+| Standard data, ID `0x003`, 6 bytes | `00000033ffff8006` | `CAN_CTRL_RTR` (35) = 0 |
+| Standard RTR, ID `0x003` | `0000003bffff8000` | `CAN_CTRL_RTR` (35) = 1 |
+| Extended data, ID `0x003FB873`, 2 bytes | `000000ffb8730002` | `CAN_CTRL_ERTR` (15) = 0 |
+| Extended RTR, ID `0x003FB873` | `000000ffb8738000` | `CAN_CTRL_ERTR` (15) = 1 |
+
+For extended frames bit 35 is the SRR bit, which the VM always sets, so it must
+not be read as RTR. The VM → SIL Kit direction handles this. The SIL Kit → VM
+direction still sets `CAN_CTRL_RTR` for extended RTR frames, which has not been
+checked against a VM.
+
 ---
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---------|-------------|-----|
-| `Connection failed` | VM unreachable | Check services IP, firewall, VPN |
+| `Connection failed` | VM unreachable | Check services IP, firewall, VPN (on Windows: from inside WSL, see [WSL2](#windows-build-and-run-inside-wsl2)) |
 | `CAN device 'canX' not found` | Wrong device name | Run bridge once to see the device list |
-| `coremodel_can_rx returned 1` | VM CAN bus busy | Transient — retransmit or reduce rate |
+| `[CoreModel] Previous RX was NAK'd by the VM.` for every frame | The guest's CAN interface is down, or you attached the wrong CoreModel bus | In the guest run `ip link set can0 up type can bitrate 500000`; use CoreModel bus `can1` for Linux `can0` on the default i.MX93 image ([Step 0](#step-0--enable-can-inside-the-vm)) |
+| `[Bridge] Fatal error: … Failed to connect to SIL Kit Registry` (after ~5 s, exit code 2) | Registry not running, or wrong registry URI | Start Terminal 1 first and check the URI |
 | SIL Kit `TX failed` | No other participant listening | Start registry and at least one other participant |
-| `Error: sil-kit-registry not found` | Wrong `SILKIT_DIR` | Point to the directory containing `bin/sil-kit-registry` |
+| `Error: sil-kit-registry not found` | Wrong `SILKIT_DIR`, or SIL Kit built without utilities | Point to the directory containing `bin/sil-kit-registry`; build SIL Kit with `-DSILKIT_BUILD_UTILITIES=ON` |
+| `set: pipefail: invalid option name` from `start_registry.sh` | CRLF line endings from a Windows checkout | `sed -i 's/\r$//' scripts/start_registry.sh` |
 
 ---
 

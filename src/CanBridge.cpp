@@ -165,7 +165,7 @@ CanFrame wireToSilKitFrame(const WireCanMsg& msg)
 
     const std::size_t len = ctrlDataLen(c0);
     const bool xl  = (c0 & CAN_CTRL_XLF) != 0;
-    const bool rtr = (c0 & CAN_CTRL_RTR) != 0;
+    const bool rtr = ((c0 & CAN_CTRL_IDE) ? (c0 & CAN_CTRL_ERTR) : (c0 & CAN_CTRL_RTR)) != 0;  // IDE frames carry RTR in ERTR (bit 15); bit 35 is SRR there (always recessive)
 
     if (c0 & CAN_CTRL_IDE) {
         flags |= static_cast<CanFrameFlagMask>(CanFrameFlag::Ide);
